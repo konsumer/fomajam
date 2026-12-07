@@ -152,11 +152,16 @@ static void bt_poll(void) { /* TIMER5, beside usb_poll */
 }
 
 static void bt_midi_out(uint32_t pkt, uint32_t ms) { /* midi_send, interrupts off; ms: when it falls (midi_ms) */
-  static uint16_t last;
-  if ((int16_t)((uint16_t)ms - last) < 0) { /* never before the last one: a packet's time stamps only go forward */
+  static uint32_t last;
+  static uint8_t have_last;
+  /* Compare the full millisecond clock, not the truncated queue timestamp.
+   * A 16-bit comparison mistakes forward gaps of 32..65 s for backwards
+   * time. The first event has no predecessor; the 32-bit wrap is normal. */
+  if (have_last && ms - last > 0x7fffffffu) {
     ms = last;
   }
-  last = (uint16_t)ms;
+  last = ms;
+  have_last = 1;
   if (bt_live && bo_w - bo_r < BQ) {
     bt_out[bo_w % BQ].pkt = pkt;
     bt_out[bo_w % BQ].ms = (uint16_t)ms;
